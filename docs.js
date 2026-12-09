@@ -192,7 +192,8 @@ const CLAUSES=[
 const clauseOf=t=>{const x=String(t||'').replace(/\s+/g,' ').trim();return CLAUSES.find(c=>c.re.test(x))};
 // [LABEL IN CAPITALS] (", IF ANY" = optional) -> the field name used by the app, or null when it is not a label
 const userClauseKey=t=>'U'+require('crypto').createHash('sha1').update(String(t).replace(/\s+/g,' ').trim().toLowerCase()).digest('hex').slice(0,8).toUpperCase();
-const labelKey=lab=>{const t=String(lab||'').replace(/\s+/g,' ').trim(),o=/,\s*IF ANY$/i.test(t),b=t.replace(/,\s*IF ANY$/i,'').trim();return /^[A-Z][A-Z0-9 ]*$/.test(b)?b.replace(/ /g,'_')+(o?'_OPT':''):null};
+// Tolerant: "[Company Name]", "[CLIENT-NAME]", "[TIN NO.]", "[SHARE CAPITAL (TZS)]" and "[COMPANY'S NAME]" are all labels, whatever the capitals or punctuation.
+const labelKey=lab=>{const t=String(lab||'').replace(/\s+/g,' ').trim(),o=/,\s*IF ANY$/i.test(t),b=t.replace(/,\s*IF ANY$/i,'').trim().toUpperCase().replace(/['’`]/g,'').replace(/[^A-Z0-9]+/g,' ').trim();return /^[A-Z][A-Z0-9 ]*$/.test(b)?b.replace(/ /g,'_')+(o?'_OPT':''):null};
 // Word often splits one highlighted "[LABEL]" into several runs (spell-check, a change of font). Join consecutive highlighted runs when together they make a label.
 function joinLabelRuns(doc){
  const rt=r=>Array.from(r.getElementsByTagNameNS(W_NS,'t')).map(t=>t.textContent).join('');
@@ -285,6 +286,14 @@ async function docxToPdf(buf){
   return out.length>5&&out.subarray(0,5).toString('latin1')==='%PDF-'?out:null}
  catch(e){if(e&&e.code==='ENOENT')pdfUnavailable=true;return null}
  finally{fs.promises.rm(dir,{recursive:true,force:true}).catch(()=>{})}}
+
+// What the AI supervisor learned about a Word template: a label (WHAT THE COMPANY SELLS) that means a detail the app already holds (business_activity).
+// Used before filling, so the next document comes out without the AI having to look again. A value that is already there is never overwritten.
+function withLearned(values,map){
+ const v={...values};
+ for(const [k,src] of Object.entries(map&&typeof map==='object'?map:{})){const K=String(k).toUpperCase(),S=String(src||'').toUpperCase();
+  if((v[K]===undefined||v[K]===null)&&S&&String(v[S]??'').trim()!=='')v[K]=v[S]}
+ return v}
 
 // Map the app context (client, case data, people) to the UPPER_SNAKE values a package template needs.
 const MON={january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
@@ -381,4 +390,4 @@ async function extractText(buf,name='',mime='',max=60000){
  if(text.length<20){const e=new Error('No readable text found in this file (scanned documents are not supported yet: paste the text instead).');e.status=400;throw e}
  return text.slice(0,max)}
 
-module.exports={fields,render,gaps,applyGaps,reverse,buildContext,withhold,suggestScore,textToDocx,extractText,personScope,SENSITIVE_KEY,ROLE_LISTS,natName,mergePeople,personNeeds,labelFromKey,docxFill,docxScan,labelKey,docxToPdf,docxTargets,packageValues,docxTextToBody};
+module.exports={fields,render,gaps,applyGaps,reverse,buildContext,withhold,suggestScore,textToDocx,extractText,personScope,SENSITIVE_KEY,ROLE_LISTS,natName,mergePeople,personNeeds,labelFromKey,docxFill,docxScan,labelKey,withLearned,docxToPdf,docxTargets,packageValues,docxTextToBody};
